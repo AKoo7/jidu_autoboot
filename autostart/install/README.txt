@@ -8,7 +8,7 @@ never flashes, and a power cycle returns to stock.
 HOW IT WORKS (all verified live)
   /etc/rc.d/S99zhandoff -> ../init.d/handoff    boot hook (runs after idu-ssh)
   /overlay/jidu6801/handoff.sh                  the sequence:
-      verify payload crcs -> insmod -> stage into RAM -> 30 s escape window
+      verify payload crcs -> insmod -> stage into RAM -> 10 s escape window
       -> stop netifd/wifi, rmmod the old wifi, park cpu1-3 -> fire
   /overlay/jidu6801/jidu6801_stage              device-side stager: reads the
       module's staging base, streams Image+DTB into /dev/mem (patching
@@ -40,7 +40,7 @@ OUR KERNEL, once booted
   Note: in squashfs mode the /overlay here is volume 2 above - NOT this directory.
 
 TO STOP IT / GET BACK TO STOCK  (any one of these)
-  1. During the 30 s window after a boot starts (the console says so):
+  1. During the 10 s window after a boot starts (the console says so):
         ssh root@192.168.31.1
         touch /overlay/jidu6801/handoff-off
   2. From our kernel once booted, squashfs mode - it attaches stock's UBI first:
@@ -49,7 +49,11 @@ TO STOP IT / GET BACK TO STOCK  (any one of these)
         mount -t ubifs ubi0:rootfs_data /mnt; touch /mnt/jidu6801/handoff-off)
   3. Sit and wait: 5 attempts in a row that never reach our kernel disarm it.
 RE-ARM:      rm /overlay/jidu6801/handoff-off   (and rm streak to reset the count)
-REMOVE ALL:  rm -f /etc/rc.d/S99zhandoff /etc/init.d/handoff
+FAST BOOT (once your OpenWrt setup is verified; removes the stock SSH window):
+  mv /overlay/upper/etc/rc.d/S99zhandoff /overlay/upper/etc/rc.d/S02zhandoff
+  touch /overlay/jidu6801/handoff-fast
+  (cuts cold-boot time from ~105s down to ~34s; recovery uses disarm or UART)
+REMOVE ALL:  rm -f /overlay/upper/etc/rc.d/S*handoff /overlay/upper/etc/init.d/handoff
              rm -rf /overlay/jidu6801
              ubirmvol /dev/ubi1 -N handoff; ubirmvol /dev/ubi1 -N owrt-root
              ubirmvol /dev/ubi1 -N rootfs_data
