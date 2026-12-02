@@ -68,14 +68,20 @@ say "staged and verified; fire cmd: $FIRE"
 
 # ---- escape window ----------------------------------------------------
 # Wait until the LAN is actually up (so someone can SSH in and cancel), then
-# hold the window open.  Without this the window can close before sshd exists.
-i=0
-while [ $i -lt 90 ]; do
-	ip -4 addr show br-lan 2>/dev/null | grep -q "inet " && break
-	i=$((i+3)); sleep 3
-done
-say "firing in 30s - to cancel: ssh root@192.168.31.1 ; touch $DIR/handoff-off"
-sleep 30
+# hold a 10s cancel window.  If /overlay/jidu6801/handoff-fast is present (pair
+# with S02zhandoff for ~33s cold boot), skip the LAN wait and pause only 1s.
+if [ -f $DIR/handoff-fast ]; then
+	say "fast mode: firing in 1s"
+	sleep 1
+else
+	i=0
+	while [ $i -lt 90 ]; do
+		ip -4 addr show br-lan 2>/dev/null | grep -q "inet " && break
+		i=$((i+1)); sleep 1
+	done
+	say "firing in 10s - to cancel: ssh root@192.168.31.1 ; touch $DIR/handoff-off"
+	sleep 10
+fi
 if [ -f $DIR/handoff-off ]; then say "cancelled by handoff-off"; exit 0; fi
 
 # ---- quiesce devices, park cores, fire --------------------------------

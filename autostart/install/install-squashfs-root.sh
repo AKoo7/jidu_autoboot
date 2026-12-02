@@ -1,10 +1,11 @@
 #!/bin/sh
 # Install or upgrade the squashfs root for the JIDU6801 handoff.
 # RUN THIS ON STOCK - our kernel has this volume mounted as its own root, so it
-# cannot rewrite it.  Usage:  ./install-squashfs-root.sh <root.squashfs> [size]
+# cannot rewrite it.  Usage:  ./install-squashfs-root.sh <root.squashfs> [owrt-root size] [rootfs_data size]
 set -e
-SQ=${1:?usage: $0 <root.squashfs> [owrt-root size, default 8MiB]}
+SQ=${1:?usage: $0 <root.squashfs> [owrt-root size, default 8MiB] [rootfs_data size, default 24MiB]}
 SZ=${2:-8MiB}
+DSZ=${3:-24MiB}
 [ -f "$SQ" ] || { echo "no such file: $SQ"; exit 1; }
 
 MTD=$(sed -n 's/^mtd\([0-9]*\):.*"ubi2".*/\1/p' /proc/mtd)
@@ -28,14 +29,14 @@ if ubinfo /dev/ubi1 -a | grep -q "Name: *rootfs_data"; then
 	else
 		echo "rootfs_data is not readable by stock (zstd?) - recreating it"
 		ubirmvol /dev/ubi1 -N rootfs_data
-		ubimkvol /dev/ubi1 -N rootfs_data -s 24MiB
+		ubimkvol /dev/ubi1 -N rootfs_data -s "$DSZ"
 		mount -t ubifs ubi1:rootfs_data /tmp/jhfmt && umount /tmp/jhfmt
-		echo "rootfs_data: recreated and formatted by stock"
+		echo "rootfs_data: recreated and formatted by stock ($DSZ)"
 	fi
 else
-	ubimkvol /dev/ubi1 -N rootfs_data -s 24MiB
+	ubimkvol /dev/ubi1 -N rootfs_data -s "$DSZ"
 	mount -t ubifs ubi1:rootfs_data /tmp/jhfmt && umount /tmp/jhfmt
-	echo "rootfs_data: created and formatted by stock"
+	echo "rootfs_data: created and formatted by stock ($DSZ)"
 fi
 
 NAME=$(ubinfo /dev/ubi1_1 2>/dev/null | sed -n 's/.*Name: *//p')

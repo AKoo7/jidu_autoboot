@@ -20,6 +20,6 @@ rm -f /mnt/stock/jidu6801/streak /mnt/stock/jidu6801/attempts
 ls -l /mnt/stock/jidu6801/
 sync
 umount /mnt/stock
-ubidetach -d 1
+ubidetach -d 1 2>/dev/null || echo "(ubi1 busy - left attached; harmless, gone after reboot)"
 echo "handoff DISARMED - a reboot now lands on stock and stays there"
 echo "re-arm from stock with:  rm /overlay/jidu6801/handoff-off"

@@ -281,8 +281,9 @@ ln -sf ../init.d/handoff /overlay/upper/etc/rc.d/S99zhandoff
 5. `jidu6801_stage --stage` — reads the module's staging base, patches the DTB initrd pointers **in
    RAM**, streams Image+initrd+DTB through `/dev/mem`, then reads the whole run back and verifies
    payload-vs-source and zeroed gaps. Flash is only ever **read**;
-6. waits for `br-lan` to have an address, then holds a **30 s window** (touch `handoff-off` to
-   cancel), re-checks the flag;
+6. waits for `br-lan` to have an address, then holds a **10 s window** (touch `handoff-off` to
+   cancel), re-checks the flag (or skips the LAN wait and pauses 1 s when
+   `/overlay/jidu6801/handoff-fast` is present);
 7. quiesces: stops netifd, `wifi down`, brings all netdevs down, `rmmod mt7915e mt76_connac_lib mt76
    mac80211 cfg80211` (the old WiFi must be dead), offlines CPU1–3;
 8. fires: writes `go 3 <image_pa> <dtb_pa> <len>` to `/proc/jidu6801_go`. The module flushes the
@@ -353,10 +354,28 @@ Volume **IDs are assigned in creation order**, so `owrt-root` must be volume 1 f
 
 ### Upgrading just the rootfs later
 
-Rewrite `owrt-root` **from stock** and reboot — `install/install-squashfs-root.sh <root.squashfs>` does
+Rewrite `owrt-root` **from stock** and reboot — `install/install-squashfs-root.sh <root.squashfs> [owrt-root size] [rootfs_data size]` does
 the whole job (creates the volumes if absent, writes the image, resets the guard, re-arms). The overlay
 volume is untouched, so **config survives** — verified with a marker file and a uci change across a full
-reboot.
+reboot. Passing a larger `rootfs_data` size (e.g. `40MiB`–`47MiB` on the 90 MiB `ubi2` partition, depending
+on `owrt-root`) uses the remaining free space on `ubi2` for `/overlay` directly.
+
+### Optional: faster boot and reclaiming `mtd4` space
+
+* **Fast handoff (~34 s cold boot):** Once your OpenWrt image and networking are confirmed working,
+  you can skip waiting for stock daemons and the 10 s SSH cancel window:
+  ```sh
+  mv /overlay/upper/etc/rc.d/S99zhandoff /overlay/upper/etc/rc.d/S02zhandoff
+  touch /overlay/jidu6801/handoff-fast
+  ```
+  `S02zhandoff` triggers as soon as stock `mount_root` finishes, and `handoff-fast` skips the
+  `br-lan` wait and reduces the cancel sleep to 1 s. Because stock networking/SSH does not come up
+  before handoff in this mode, keep it only after verifying OpenWrt recovery (`disarm-from-our-kernel.sh`,
+  the 5-strike auto-disarm, or UART).
+* **Extra storage on `mtd4` (`ubi`):** Stock `ubi` (140 MiB) leaves ~40 MiB unallocated, and
+  `kernel2`/`rootfs2` (~40.5 MiB) go unused unless dual-boot switches slots. After backing up `mtd4`,
+  removing `kernel2`/`rootfs2` and creating a UBIFS `data` volume (~78 MiB) gives a persistent
+  `/mnt/data` mount without resizing `ubi2`.
 
 That persistence cuts both ways: **a polluted overlay also survives.** A unit installed before the MAC
 fix (section 3) keeps its `":"` macs through an upgrade, because the fix only applies when board
@@ -498,7 +517,7 @@ LuCI then answers on the box's LAN address (and on any secondary address you bak
 
 Any one of these:
 
-1. **During the 30 s window** on any boot: `ssh root@<stock-ip>` then
+1. **During the 10 s window** on any boot: `ssh root@<stock-ip>` then
    `touch /overlay/jidu6801/handoff-off`.
 2. **From our kernel** (no network config needed). In **squashfs** installs our `/overlay` is a
    *different* volume from the hook's, so use the helper — it attaches stock's UBI first:
